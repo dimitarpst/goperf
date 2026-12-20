@@ -61,7 +61,7 @@ def expand_paths(patterns: list[str]) -> list[Path]:
     for pattern in patterns:
         if Path(pattern).is_dir():
             paths += sorted(Path(pattern).glob("*.csv"))
-        elif glob.has_magic(pattern):
+        elif any(char in pattern for char in "*?["):
             paths += sorted(Path(p) for p in glob.glob(pattern))
         else:
             paths.append(Path(pattern))
