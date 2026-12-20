@@ -15,17 +15,17 @@ python -m venv .venv
 pip install -e .
 ```
 
-## Example
+## Example (synthetic data)
 
-Record several runs of the same scene for each configuration, one CSV per run and one
-folder per configuration, then:
+Put one CSV per run in one folder per configuration, then:
 
 ```
 goperf compare captures/driver_a captures/driver_b
 ```
 
-`goperf compare "a/*.csv" "b/*.csv"` works as well. Here it is on synthetic captures
-(`python tests/synth.py demo`), where B has 6% longer frame times:
+`goperf compare "a/*.csv" "b/*.csv"` works as well. The output below comes from
+**synthetic captures**, not a real game: `python tests/synth.py demo` writes 5 runs per
+side in PresentMon's CSV format, and B's frame times are 6% longer.
 
 ```
 baseline
@@ -51,14 +51,34 @@ Cliff's delta -1.00 (large)
 Average FPS dropped clearly, while the 1% lows moved around too much between runs to say
 anything (`--metric low_1pct_fps` reports that as inconclusive).
 
-### Real captures
-
-Not recorded yet.
-<!-- Game, scene, GPU, what changed between A and B, then the goperf output. -->
+The generator (`tests/synth.py`) gives each run its own mean frame time, so reruns
+differ by about 1%. Frame times within a run are log-normal and autocorrelated, and 0.2%
+of frames are stutter spikes 2.5 to 5 times longer than usual. `--slowdown`, `--runs`
+and `--seconds` change the setup. The tests use the same generator, plus a few real
+PresentMon, FrameView, OCAT and CapFrameX files in `tests/fixtures/` to check the parser.
 
 Other options: `--metric` (avg_fps, low_1pct_fps, low_01pct_fps, p50_ms, p99_ms),
 `--threshold` (default 3%), `--displayed` and `--json`. `goperf summary FILES` prints
 the table for individual runs.
+
+## Run it on your own captures
+
+Download the console app (`PresentMon-<version>-x64.exe`) from
+[PresentMon's releases](https://github.com/GameTechDev/PresentMon/releases) and run it
+from an administrator PowerShell while the game sits in a repeatable scene, such as its
+built-in benchmark or a fixed spot. Turn off V-Sync and frame caps first. One 60-second
+run:
+
+```
+PresentMon-2.6.1-x64.exe --process_name Game.exe --output_file C:\captures\a\run1.csv --stop_existing_session --no_console_stats --delay 5 --timed 60 --terminate_after_timed
+```
+
+Record at least 5 runs per configuration (run1.csv to run5.csv in `a\`, the same in
+`b\`), after one warm-up run that you throw away. Then:
+
+```
+goperf compare C:\captures\a C:\captures\b
+```
 
 ## Use from an AI assistant
 
@@ -105,3 +125,5 @@ slowdown in 95%. A 2% slowdown stays under the default threshold; with 10 runs a
 - With 5 runs per side the confidence interval is rough, and a 60 s capture has only a
   handful of frames in its 0.1% low.
 - Frames from frame generation are ignored for present-to-present times.
+- The example and the detection rates come from synthetic data, which shows the method
+  works as designed but not how noisy a particular game or machine is.

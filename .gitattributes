@@ -1,0 +1,2 @@
+# Keep capture fixtures byte-for-byte (BOMs, CRLF) so their SHA-256 sums stay valid.
+tests/fixtures/*.csv -text

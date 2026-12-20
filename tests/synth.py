@@ -1,13 +1,16 @@
-"""Synthetic PresentMon-style captures for tests and the README demo.
+"""Synthetic PresentMon-style captures for the tests and the README example.
 
-A run has a run-level mean frame time (repeated runs differ by about 1%), frame-to-frame
-noise that is correlated over time (AR(1)), and rare spikes.
+Each run has:
+- its own mean frame time (repeated runs differ by about 1%, like real reruns),
+- log-normal frame-to-frame noise that is correlated over time (AR(1), phi = 0.95),
+- rare stutter spikes (0.2% of frames take 2.5 to 5 times longer).
+A slowdown multiplies every frame time of the candidate runs.
 
-Run `python tests/synth.py demo` to write a small A/B example to demo/.
+    python tests/synth.py demo --slowdown 0.06 --runs 5 --seconds 60
 """
 
+import argparse
 import csv
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -93,11 +96,24 @@ def write_capture(path: Path, header: list[str], rows: list[dict], bom: bool = T
     return path
 
 
-if __name__ == "__main__":
-    out = Path(sys.argv[1] if len(sys.argv) > 1 else "demo")
-    rng = np.random.default_rng(42)
-    for side, slowdown in (("a", 0.0), ("b", 0.06)):
-        for run in range(1, 6):
-            rows = capture_rows(PRESENTMON_DEFAULT, frame_times(rng, 60, slowdown=slowdown))
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Write synthetic A/B captures.")
+    parser.add_argument("out", nargs="?", default="demo", help="output folder")
+    parser.add_argument("--slowdown", type=float, default=0.06, help="0.06 = 6%% slower")
+    parser.add_argument("--runs", type=int, default=5, help="runs per side")
+    parser.add_argument("--seconds", type=float, default=60, help="length of each run")
+    parser.add_argument("--seed", type=int, default=42)
+    args = parser.parse_args()
+
+    rng = np.random.default_rng(args.seed)
+    out = Path(args.out)
+    for side, slowdown in (("a", 0.0), ("b", args.slowdown)):
+        for run in range(1, args.runs + 1):
+            times = frame_times(rng, args.seconds, slowdown=slowdown)
+            rows = capture_rows(PRESENTMON_DEFAULT, times)
             write_capture(out / side / f"run{run}.csv", PRESENTMON_DEFAULT, rows)
-    print(f"wrote 10 captures to {out}/a and {out}/b (b has 6% longer frame times)")
+    print(f"wrote {args.runs} runs each to {out / 'a'} and {out / 'b'}")
+
+
+if __name__ == "__main__":
+    main()

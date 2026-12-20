@@ -30,7 +30,9 @@ def load_capture(path: str | Path, displayed: bool = False) -> Capture:
     present-to-present time; frames that never reached the screen are then skipped."""
     path = Path(path)
     with path.open(newline="", encoding="utf-8-sig") as f:
-        rows = [_clean(row) for row in csv.DictReader(f)]
+        # CapFrameX exports start with "//Key=value" metadata lines before the header.
+        lines = (line for line in f if not line.startswith("//"))
+        rows = [_clean(row) for row in csv.DictReader(lines)]
     if not rows:
         raise ValueError(f"{path}: no frames in file")
 
