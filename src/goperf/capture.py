@@ -30,7 +30,7 @@ def load_capture(path: str | Path, displayed: bool = False) -> Capture:
     present-to-present time; frames that never reached the screen are then skipped."""
     path = Path(path)
     with path.open(newline="", encoding="utf-8-sig") as f:
-        rows = [{k.strip(): (v or "").strip() for k, v in row.items()} for row in csv.DictReader(f)]
+        rows = [_clean(row) for row in csv.DictReader(f)]
     if not rows:
         raise ValueError(f"{path}: no frames in file")
 
@@ -68,6 +68,12 @@ def expand_paths(patterns: list[str]) -> list[Path]:
     if not paths:
         raise ValueError(f"no CSV files found in {patterns}")
     return paths
+
+
+def _clean(row: dict) -> dict[str, str]:
+    """Strip padding (FrameView pads some cells). Cells past the end of the header land
+    under the key None and are dropped; missing cells come back as None and become ""."""
+    return {k.strip(): (v or "").strip() for k, v in row.items() if k is not None}
 
 
 def _find_column(header, candidates: tuple[str, ...]) -> str | None:

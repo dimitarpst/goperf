@@ -41,7 +41,7 @@ def low_fps(frame_times_ms: np.ndarray, share: float) -> float:
     """1000 / mean frame time of the slowest `share` of frames (0.01 for the 1% low).
 
     This is the "low average" of CapFrameX, FrameView and Gamers Nexus. Other tools report
-    1000 / p99 frame time instead, which is always a bit higher; see NOTES.
+    1000 / p99 frame time instead, which comes out the same or higher.
     """
     count = ceil(frame_times_ms.size * share)
     slowest = np.sort(frame_times_ms)[-count:]

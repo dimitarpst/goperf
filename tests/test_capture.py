@@ -31,12 +31,20 @@ def test_reads_each_column_variant(tmp_path, header, expected_column):
     np.testing.assert_allclose(capture.frame_times_ms, TIMES)
 
 
-def test_framview_without_bom_and_with_padded_cells(tmp_path):
+def test_frameview_without_bom_and_with_padded_cells(tmp_path):
     rows = capture_rows(FRAMEVIEW, TIMES)
     for row in rows:
         row["MsBetweenPresents"] = f" {row['MsBetweenPresents']} "
     path = write_capture(tmp_path / "fv.csv", FRAMEVIEW, rows, bom=False)
     np.testing.assert_allclose(load_capture(path).frame_times_ms, TIMES)
+
+
+def test_tolerates_rows_longer_or_shorter_than_the_header(tmp_path):
+    path = tmp_path / "ragged.csv"
+    path.write_text("Application,MsBetweenPresents\nGame.exe,10.0,extra\nGame.exe\nGame.exe,12.0\n")
+    capture = load_capture(path)
+    np.testing.assert_allclose(capture.frame_times_ms, [10.0, 12.0])
+    assert capture.skipped_rows == 1
 
 
 def test_displayed_skips_frames_that_never_reached_the_screen(tmp_path):
