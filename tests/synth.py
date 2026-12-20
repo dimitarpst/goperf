@@ -1,0 +1,103 @@
+"""Synthetic PresentMon-style captures for tests and the README demo.
+
+A run has a run-level mean frame time (repeated runs differ by about 1%), frame-to-frame
+noise that is correlated over time (AR(1)), and rare spikes.
+
+Run `python tests/synth.py demo` to write a small A/B example to demo/.
+"""
+
+import csv
+import sys
+from pathlib import Path
+
+import numpy as np
+from scipy.signal import lfilter
+
+# Header lines as written by PresentMon 2.6.1 (see PresentMon/CsvOutput.cpp) and FrameView.
+PRESENTMON_DEFAULT = (
+    "Application,ProcessID,SwapChainAddress,PresentRuntime,SyncInterval,PresentFlags,"
+    "AllowsTearing,PresentMode,TimeInMs,MsBetweenSimulationStart,MsBetweenPresents,"
+    "MsBetweenDisplayChange,MsInPresentAPI,MsRenderPresentLatency,MsUntilDisplayed,"
+    "CPUStartTimeInMs,MsBetweenAppStart,MsCPUBusy,MsCPUWait,MsGPULatency,MsGPUTime,MsGPUBusy,"
+    "MsGPUWait,MsAnimationError,AnimationTime,MsFlipDelay,MsAllInputToPhotonLatency,"
+    "MsClickToPhotonLatency"
+).split(",")
+PRESENTMON_V1 = (
+    "Application,ProcessID,SwapChainAddress,Runtime,SyncInterval,PresentFlags,Dropped,"
+    "TimeInSeconds,msInPresentAPI,msBetweenPresents,AllowsTearing,PresentMode,"
+    "msUntilRenderComplete,msUntilDisplayed,msBetweenDisplayChange,msFlipDelay,"
+    "msUntilRenderStart,msGPUActive,msSinceInput"
+).split(",")
+PRESENTMON_V2 = (
+    "Application,ProcessID,SwapChainAddress,PresentRuntime,SyncInterval,PresentFlags,"
+    "AllowsTearing,PresentMode,CPUStartTime,FrameTime,CPUBusy,CPUWait,GPULatency,GPUTime,"
+    "GPUBusy,GPUWait,DisplayLatency,DisplayedTime,AnimationError,AnimationTime,MsFlipDelay,"
+    "AllInputToPhotonLatency,ClickToPhotonLatency"
+).split(",")
+FRAMEVIEW = (
+    "Application,GPU,CPU,Resolution,Runtime,AllowsTearing,ProcessID,SwapChainAddress,"
+    "SyncInterval,PresentFlags,PresentMode,Dropped,FlipToken,TimeInSeconds,"
+    "MsBetweenSimulationStart,MsBetweenPresents,MsBetweenDisplayChange,MsFlipDelay,"
+    "MsInPresentAPI,MsRenderPresentLatency,MsUntilDisplayed,Render Queue Depth,MsPCLatency,"
+    "Frame Gen Multiplier,GPU0Clk(MHz),GPU0Util(%),CPUClk(MHz),CPUUtil(%)"
+).split(",")
+
+FRAME_COLUMNS = {"msbetweenpresents", "frametime", "msbetweendisplaychange", "displayedtime"}
+TIME_COLUMNS = {"timeinms", "timeinseconds", "cpustarttime", "cpustarttimeinms"}
+
+
+def frame_times(
+    rng: np.random.Generator,
+    seconds: float = 30,
+    base_ms: float = 10.0,
+    slowdown: float = 0.0,
+    run_sd: float = 0.01,
+) -> np.ndarray:
+    mean = base_ms * (1 + slowdown) * (1 + rng.normal(0, run_sd))
+    n = int(seconds * 1000 / mean)
+    phi, frame_sd = 0.95, 0.08
+    shocks = rng.normal(0, frame_sd * np.sqrt(1 - phi**2), n)
+    times = mean * np.exp(lfilter([1], [1, -phi], shocks))
+    spikes = rng.random(n) < 0.002
+    times[spikes] *= rng.uniform(2.5, 5, spikes.sum())
+    return times
+
+
+def capture_rows(header: list[str], times, app: str = "Game.exe", **fixed) -> list[dict]:
+    """One row per frame. Frame-time columns get the frame time, other columns a filler;
+    `fixed` overrides any column for every row."""
+    elapsed = np.concatenate([[0.0], np.cumsum(times[:-1])])
+    rows = []
+    for t, ms in zip(elapsed, times, strict=True):
+        row = {}
+        for col in header:
+            if col.lower() in FRAME_COLUMNS:
+                row[col] = f"{ms:.4f}"
+            elif col.lower() in TIME_COLUMNS:
+                row[col] = f"{t / 1000:.6f}" if col == "TimeInSeconds" else f"{t:.4f}"
+            else:
+                row[col] = "0"
+        row.update(Application=app, ProcessID="1234", SwapChainAddress="0x21D5A3B1C40")
+        row.update(fixed)
+        rows.append(row)
+    return rows
+
+
+def write_capture(path: Path, header: list[str], rows: list[dict], bom: bool = True) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # PresentMon writes a UTF-8 byte order mark, FrameView does not.
+    with path.open("w", newline="", encoding="utf-8-sig" if bom else "utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=header)
+        writer.writeheader()
+        writer.writerows(rows)
+    return path
+
+
+if __name__ == "__main__":
+    out = Path(sys.argv[1] if len(sys.argv) > 1 else "demo")
+    rng = np.random.default_rng(42)
+    for side, slowdown in (("a", 0.0), ("b", 0.06)):
+        for run in range(1, 6):
+            rows = capture_rows(PRESENTMON_DEFAULT, frame_times(rng, 60, slowdown=slowdown))
+            write_capture(out / side / f"run{run}.csv", PRESENTMON_DEFAULT, rows)
+    print(f"wrote 10 captures to {out}/a and {out}/b (b has 6% longer frame times)")
