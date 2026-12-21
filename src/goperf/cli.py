@@ -27,6 +27,11 @@ def main(argv: list[str] | None = None) -> int:
     compare.add_argument("--metric", default="avg_fps", choices=sorted(METRICS))
     compare.add_argument("--threshold", type=float, default=3.0, help="practical threshold in %%")
     compare.add_argument("--displayed", action="store_true", help=DISPLAYED_HELP)
+    compare.add_argument(
+        "--order",
+        help="recording order of the runs as listed, e.g. ABABABABAB "
+        "(default: from the files' modification times)",
+    )
     compare.add_argument("--json", action="store_true", help="print the full result as JSON")
 
     sub.add_parser("mcp", help="run the MCP server over stdio")
@@ -65,7 +70,7 @@ def run_compare(args: argparse.Namespace) -> int:
     side_a, side_b = split_sides(args.paths)
     baseline = [load_run(p, args.displayed) for p in expand_paths(side_a)]
     candidate = [load_run(p, args.displayed) for p in expand_paths(side_b)]
-    result = compare_runs(baseline, candidate, args.metric, args.threshold)
+    result = compare_runs(baseline, candidate, args.metric, args.threshold, args.order)
     if args.json:
         print(json.dumps(asdict(result), indent=2))
         return 0
@@ -75,6 +80,8 @@ def run_compare(args: argparse.Namespace) -> int:
     print_table(candidate)
     print(f"\n{result.summary}")
     print(f"Cliff's delta {result.cliffs_delta:+.2f} ({result.effect_size})")
+    if result.order:
+        print(f"recording order {result.order}, drift accounts for {result.order_shift_pct:+.1f}%")
     for warning in result.warnings:
         print(f"warning: {warning}")
     return 0

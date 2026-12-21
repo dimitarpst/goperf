@@ -1,7 +1,15 @@
 import numpy as np
 import pytest
 
-from goperf.compare import cliffs_delta, compare_values, effect_label, smallest_p_value
+from goperf.compare import (
+    cliffs_delta,
+    compare_values,
+    effect_label,
+    recording_order,
+    run_order_shift,
+    smallest_p_value,
+)
+from goperf.metrics import RunMetrics
 
 
 def test_cliffs_delta_extremes():
@@ -57,3 +65,84 @@ def test_three_runs_cannot_be_significant():
 def test_unknown_metric_is_rejected():
     with pytest.raises(ValueError):
         compare_values([1.0, 2.0], [1.0, 2.0], metric="fps")
+
+
+def test_steady_drift_is_measured_exactly():
+    # Every run is 1 FPS slower than the one before; the candidate itself changes nothing.
+    baseline = [100.0, 99.0, 98.0, 97.0, 96.0]
+    candidate = [95.0, 94.0, 93.0, 92.0, 91.0]
+    assert run_order_shift(np.array(baseline), np.array(candidate), "AAAAABBBBB") == -5.0
+    # Alternating, the candidate runs are only one position later on average.
+    a = np.array([100.0, 98.0, 96.0, 94.0, 92.0])
+    b = np.array([99.0, 97.0, 95.0, 93.0, 91.0])
+    assert run_order_shift(a, b, "ABABABABAB") == pytest.approx(-1.0)
+
+
+def test_a_real_difference_is_not_drift():
+    a = np.array([100.0, 100.0, 100.0])
+    b = np.array([90.0, 90.0, 90.0])
+    assert run_order_shift(a, b, "AAABBB") == 0.0
+
+
+def test_order_must_match_the_runs():
+    a, b = np.array([1.0, 2.0]), np.array([1.0, 2.0])
+    for order in ("AAB", "AABBB", "AXBB"):
+        with pytest.raises(ValueError):
+            run_order_shift(a, b, order)
+
+
+def test_drift_alone_is_inconclusive_when_order_is_known():
+    baseline = [100.0, 99.0, 98.0, 97.0, 96.0]
+    candidate = [95.0, 94.0, 93.0, 92.0, 91.0]
+    assert compare_values(baseline, candidate).verdict == "regression"
+
+    assert compare_values(baseline, candidate, order="").order is None
+    result = compare_values(baseline, candidate, order="aaaaabbbbb")
+    assert result.verdict == "inconclusive"
+    assert result.order == "AAAAABBBBB"
+    assert result.order_shift_pct == pytest.approx(-5.1, abs=0.1)
+    assert "drift" in result.summary
+    assert any(w.startswith("run order can explain this") for w in result.warnings)
+
+
+def test_drift_can_hide_a_real_slowdown():
+    # Runs get 1 FPS faster each time, and the candidate is 6% slower.
+    baseline = [100.0, 101.0, 102.0, 103.0, 104.0]
+    candidate = [0.94 * x for x in (105.0, 106.0, 107.0, 108.0, 109.0)]
+    result = compare_values(baseline, candidate, order="AAAAABBBBB")
+    assert result.verdict == "no_change"
+    assert any(w.startswith("run order may hide a change") for w in result.warnings)
+
+
+def make_run(name: str, avg_fps: float, recorded_at: float | None) -> RunMetrics:
+    return RunMetrics(
+        name,
+        f"{name}.csv",
+        "Game.exe",
+        "MsBetweenPresents",
+        6000,
+        60.0,
+        avg_fps,
+        0.8 * avg_fps,
+        0.7 * avg_fps,
+        10.0,
+        15.0,
+        0,
+        recorded_at,
+    )
+
+
+def test_recording_order_comes_from_file_times():
+    baseline = [make_run("a1", 100, 10.0), make_run("a2", 99, 30.0)]
+    candidate = [make_run("b2", 97, 40.0), make_run("b1", 98, 20.0)]
+    sorted_a, sorted_b, order = recording_order(baseline, candidate)
+    assert order == "ABAB"
+    assert [r.name for r in sorted_a] == ["a1", "a2"]
+    assert [r.name for r in sorted_b] == ["b1", "b2"]
+
+
+def test_no_order_without_distinct_file_times():
+    links = [make_run("a1", 100, None), make_run("a2", 99, None)]
+    copied = [make_run("b1", 98, 5.0), make_run("b2", 97, 5.0)]
+    assert recording_order(links, copied) is None
+    assert recording_order(copied, [make_run("b3", 96, 6.0), make_run("b4", 95, 7.0)]) is None

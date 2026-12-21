@@ -4,13 +4,17 @@ Each run has:
 - its own mean frame time (repeated runs differ by about 1%, like real reruns),
 - log-normal frame-to-frame noise that is correlated over time (AR(1), phi = 0.95),
 - rare stutter spikes (0.2% of frames take 2.5 to 5 times longer).
-A slowdown multiplies every frame time of the candidate runs.
+A slowdown multiplies every frame time of the candidate runs. A drift makes every run a
+little slower than the one before it, like a GPU heating up over a session. Each file's
+modification time is set to when that run would have ended (runs 90 s apart).
 
     python tests/synth.py demo --slowdown 0.06 --runs 5 --seconds 60
+    python tests/synth.py drift --slowdown 0 --drift 0.01
 """
 
 import argparse
 import csv
+import os
 from pathlib import Path
 
 import numpy as np
@@ -102,17 +106,30 @@ def main() -> None:
     parser.add_argument("--slowdown", type=float, default=0.06, help="0.06 = 6%% slower")
     parser.add_argument("--runs", type=int, default=5, help="runs per side")
     parser.add_argument("--seconds", type=float, default=60, help="length of each run")
+    parser.add_argument("--drift", type=float, default=0.0, help="0.01 = 1%% slower per run")
+    parser.add_argument("--alternate", action="store_true", help="record ABAB... not AA..BB")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
 
     rng = np.random.default_rng(args.seed)
     out = Path(args.out)
-    for side, slowdown in (("a", 0.0), ("b", args.slowdown)):
-        for run in range(1, args.runs + 1):
-            times = frame_times(rng, args.seconds, slowdown=slowdown)
-            rows = capture_rows(PRESENTMON_DEFAULT, times)
-            write_capture(out / side / f"run{run}.csv", PRESENTMON_DEFAULT, rows)
+    runs = [(side, run) for side in "ab" for run in range(1, args.runs + 1)]
+    if args.alternate:
+        runs.sort(key=lambda r: r[1])  # a1 b1 a2 b2 ...
+    session_start = 1_767_225_600  # 2026-01-01 00:00 UTC
+    for position, (side, run) in enumerate(runs):
+        slowdown = args.slowdown if side == "b" else 0.0
+        times = frame_times(rng, args.seconds, slowdown=drifted(slowdown, args.drift, position))
+        rows = capture_rows(PRESENTMON_DEFAULT, times)
+        path = write_capture(out / side / f"run{run}.csv", PRESENTMON_DEFAULT, rows)
+        ended = session_start + 90 * (position + 1)
+        os.utime(path, (ended, ended))
     print(f"wrote {args.runs} runs each to {out / 'a'} and {out / 'b'}")
+
+
+def drifted(slowdown: float, drift: float, position: int) -> float:
+    """Total slowdown of the run at `position` in the session (0 = first run)."""
+    return (1 + slowdown) * (1 + drift * position) - 1
 
 
 if __name__ == "__main__":

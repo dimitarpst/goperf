@@ -7,7 +7,7 @@ from collections import Counter
 
 import numpy as np
 import pytest
-from synth import frame_times
+from synth import drifted, frame_times
 
 from goperf.compare import compare_values
 from goperf.metrics import average_fps
@@ -64,3 +64,40 @@ def test_three_runs_can_only_be_inconclusive():
     verdicts = simulate(0.10, runs=3)
     report("10% slower, 3 runs", verdicts)
     assert verdicts["inconclusive"] == TRIALS
+
+
+def simulate_session(slowdown: float, drift: float, order: str, use_order: bool = True) -> Counter:
+    """Like simulate, but runs are recorded in `order` and get `drift` slower per run."""
+    rng = np.random.default_rng(1)
+    verdicts = Counter()
+    for _ in range(TRIALS):
+        runs = {"A": [], "B": []}
+        for position, side in enumerate(order):
+            total = drifted(slowdown if side == "B" else 0.0, drift, position)
+            runs[side].append(average_fps(frame_times(rng, slowdown=total)))
+        result = compare_values(runs["A"], runs["B"], order=order if use_order else None)
+        verdicts[result.verdict] += 1
+    return verdicts
+
+
+def test_drift_over_the_session_is_not_a_regression():
+    # All baseline runs first, then the GPU heats up: 1% slower per run, no real change.
+    blind = simulate_session(0.0, 0.01, "AAAAABBBBB", use_order=False)
+    report("drift 1%/run, AAAAABBBBB, order ignored", blind)
+    assert blind["regression"] / TRIALS >= 0.7  # the problem this check exists for
+
+    verdicts = simulate_session(0.0, 0.01, "AAAAABBBBB")
+    report("drift 1%/run, AAAAABBBBB, order known", verdicts)
+    assert (verdicts["regression"] + verdicts["improvement"]) / TRIALS <= 0.10
+
+
+def test_order_check_costs_little_and_nothing_when_alternating():
+    # With all A runs first, drift and a real change look alike, so a few real
+    # slowdowns become "inconclusive". Alternating the sides removes that cost.
+    blocked = simulate_session(0.06, 0.0, "AAAAABBBBB")
+    report("6% slower, no drift, AAAAABBBBB, order known", blocked)
+    assert blocked["regression"] / TRIALS >= 0.90
+
+    alternating = simulate_session(0.06, 0.0, "ABABABABAB")
+    report("6% slower, no drift, ABABABABAB, order known", alternating)
+    assert alternating["regression"] / TRIALS >= 0.99

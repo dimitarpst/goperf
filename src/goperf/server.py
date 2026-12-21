@@ -77,6 +77,7 @@ def build_server(hosted: bool = False) -> MCPServer:
         metric: Metric = "avg_fps",
         threshold_pct: float = 3.0,
         displayed: bool = False,
+        order: str | None = None,
     ) -> Comparison:
         """Compare baseline captures with candidate captures on one per-run metric. Each
         list holds files, folders, glob patterns or https:// links to CSV files.
@@ -85,11 +86,16 @@ def build_server(hosted: bool = False) -> MCPServer:
         least threshold_pct and a Mann-Whitney U test gives p < 0.05. A big change
         without significance is "inconclusive" (record more runs); a small one is
         "no_change".
+
+        `order` is the order the runs were recorded in, as listed: "A" for a baseline
+        run, "B" for a candidate run, e.g. "AAAAABBBBB". Local files get it from their
+        modification times. When it is known, a change that a drift over the session
+        explains (all A runs first, then the GPU warmed up) is "inconclusive" too.
         """
         with input_errors():
             runs_a = [load_run(s, displayed) for s in sources(baseline)]
             runs_b = [load_run(s, displayed) for s in sources(candidate)]
-            return compare.compare_runs(runs_a, runs_b, metric, threshold_pct)
+            return compare.compare_runs(runs_a, runs_b, metric, threshold_pct, order)
 
     @mcp.tool()
     def compare_numbers(
@@ -97,15 +103,18 @@ def build_server(hosted: bool = False) -> MCPServer:
         candidate: list[float],
         metric: Metric = "avg_fps",
         threshold_pct: float = 3.0,
+        order: str | None = None,
     ) -> Comparison:
         """Compare per-run results given as numbers, one per run, e.g. the average FPS
         of 5 benchmark runs on each side. `metric` says what the numbers are: FPS
         metrics are better when higher, ms metrics when lower.
 
         Same verdict rule as compare_runs: at least threshold_pct change and p < 0.05.
+        If the user says in what order the runs were recorded, pass it as `order`, e.g.
+        "AAAAABBBBB" (all baseline runs first) or "ABABABABAB".
         """
         with input_errors():
-            return compare.compare_values(baseline, candidate, metric, threshold_pct)
+            return compare.compare_values(baseline, candidate, metric, threshold_pct, order=order)
 
     return mcp
 

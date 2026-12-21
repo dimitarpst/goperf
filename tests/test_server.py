@@ -48,6 +48,16 @@ def test_compare_numbers():
     assert result.structured_content["change_pct"] < -7
 
 
+def test_compare_numbers_with_recording_order():
+    numbers = {"baseline": [100, 99, 98, 97, 96], "candidate": [95, 94, 93, 92, 91]}
+    _, result = call(mcp, "compare_numbers", {**numbers, "order": "AAAAABBBBB"})
+    assert result.structured_content["verdict"] == "inconclusive"
+
+    _, result = call(mcp, "compare_numbers", {**numbers, "order": "ABAB"})
+    assert result.is_error
+    assert "one A per baseline run" in result.content[0].text
+
+
 def test_missing_file_is_reported_as_a_tool_error(tmp_path):
     _, result = call(mcp, "summarize_run", {"source": str(tmp_path / "nope.csv")})
     assert result.is_error

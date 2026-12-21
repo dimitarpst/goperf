@@ -28,6 +28,7 @@ class RunMetrics:
     p50_ms: float
     p99_ms: float
     stutters: int
+    recorded_at: float | None = None  # file modification time (Unix seconds); None for links
     warnings: list[str] = field(default_factory=list)
 
 
@@ -89,4 +90,7 @@ def summarize(capture: Capture) -> RunMetrics:
 
 
 def load_run(source: str | Path, displayed: bool = False) -> RunMetrics:
-    return summarize(load_capture(source, displayed))
+    run = summarize(load_capture(source, displayed))
+    if not str(source).startswith("https://"):
+        run.recorded_at = Path(source).stat().st_mtime
+    return run

@@ -46,6 +46,7 @@ run5           93.2           56.7           21.0           10.6           13.0 
 
 Candidate is slower: avg_fps -6.0% (95% CI -7.3% to -4.3%), p = 0.008, large effect.
 Cliff's delta -1.00 (large)
+recording order AAAAABBBBB, drift accounts for +0.7%
 ```
 
 Average FPS dropped clearly, while the 1% lows moved around too much between runs to say
@@ -53,12 +54,12 @@ anything (`--metric low_1pct_fps` reports that as inconclusive).
 
 The generator (`tests/synth.py`) gives each run its own mean frame time, so reruns
 differ by about 1%. Frame times within a run are log-normal and autocorrelated, and 0.2%
-of frames are stutter spikes 2.5 to 5 times longer than usual. `--slowdown`, `--runs`
-and `--seconds` change the setup. The tests use the same generator, plus a few real
+of frames are stutter spikes 2.5 to 5 times longer than usual. `--slowdown`, `--runs`,
+`--seconds`, `--drift` and `--alternate` change the setup. The tests use the same generator, plus a few real
 PresentMon, FrameView, OCAT and CapFrameX files in `tests/fixtures/` to check the parser.
 
 Other options: `--metric` (avg_fps, low_1pct_fps, low_01pct_fps, p50_ms, p99_ms),
-`--threshold` (default 3%), `--displayed` and `--json`. `goperf summary FILES` prints
+`--threshold` (default 3%), `--displayed`, `--order` (see below) and `--json`. `goperf summary FILES` prints
 the table for individual runs.
 
 ## Run it on your own captures
@@ -74,7 +75,8 @@ PresentMon-2.6.1-x64.exe --process_name Game.exe --output_file C:\captures\a\run
 ```
 
 Record at least 5 runs per configuration (run1.csv to run5.csv in `a\`, the same in
-`b\`), after one warm-up run that you throw away. Then:
+`b\`), after one warm-up run that you throw away. If switching between A and B is quick
+(a setting, not a reinstall), alternate: a1, b1, a2, b2 and so on. Then:
 
 ```
 goperf compare C:\captures\a C:\captures\b
@@ -85,10 +87,11 @@ goperf compare C:\captures\a C:\captures\b
 goperf is also an MCP server, with these tools:
 
 - `summarize_run(source)`: the metrics table for one capture.
-- `compare_runs(baseline, candidate, metric, threshold_pct)`: the comparison above, on
-  captures.
-- `compare_numbers(baseline, candidate, metric, threshold_pct)`: the same comparison on
-  per-run results you already have, such as five average-FPS numbers per side.
+- `compare_runs(baseline, candidate, metric, threshold_pct, order)`: the comparison
+  above, on captures.
+- `compare_numbers(baseline, candidate, metric, threshold_pct, order)`: the same
+  comparison on per-run results you already have, such as five average-FPS numbers per
+  side.
 - `list_runs(folder)`: local mode only.
 
 Results are JSON, and comparisons include a one-line `summary`.
@@ -119,6 +122,28 @@ side): no change was flagged in 0.3% of trials, a 10% slowdown was caught in 100
 slowdown in 95%. A 2% slowdown stays under the default threshold; with 10 runs and
 `--threshold 1` it is caught in 75%.
 
+### Run order
+
+Runs often drift over a session: the GPU heats up and clocks down, shaders finish
+compiling, something starts in the background. If all A runs were recorded first and all
+B runs after, that drift looks exactly like B being slower. In the simulation, a drift of
+1% per run with no real change was called a regression in 78% of trials.
+
+So goperf looks at the recording order. For files it uses their modification times
+(PresentMon writes the file while it records, so that is when each run ended); you can
+also pass it with `--order AAAAABBBBB` or `--order ABABABABAB`, and links have no times
+unless you do. It fits one trend line per side against position in the session, with a
+shared slope, and works out how much of the change that trend explains. If the change
+minus that part is below the threshold, the verdict is inconclusive and goperf asks you
+to record the sides alternately. It also warns when the drift may be hiding a change.
+
+With the order known, the drift-only case above drops from 78% to 8% false regressions.
+The price: with all A runs first, a real 6% slowdown is caught in 92% of trials instead
+of nearly all, because a slope from 5 runs per side is rough. With alternating runs the
+candidate is barely later than the baseline on average, the drift cancels out, and
+nothing is lost (99.7% either way). Chromium's Pinpoint avoids the problem the same way,
+by running both sides on the same machine in a randomized, balanced order.
+
 ## Metrics
 
 - Frame time is `MsBetweenPresents` (`FrameTime` in `--v2_metrics` files), the time
@@ -133,6 +158,8 @@ slowdown in 95%. A 2% slowdown stays under the default threshold; with 10 runs a
 
 - It compares one metric at a time. Checking many metrics and reporting whichever one
   changed raises the false alarm rate.
+- The run order check assumes a steady drift. A one-off event, such as a background
+  update halfway through, can still fool it, and copied files may lose their times.
 - It cannot tell whether runs really used the same scene and settings. It does warn when
   the runs on one side vary by more than the threshold.
 - With 5 runs per side the confidence interval is rough, and a 60 s capture has only a
