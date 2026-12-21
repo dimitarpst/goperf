@@ -82,15 +82,28 @@ goperf compare C:\captures\a C:\captures\b
 
 ## Use from an AI assistant
 
-`goperf mcp` starts an MCP server over stdio. To add it to Claude Code:
+goperf is also an MCP server, with these tools:
+
+- `summarize_run(source)`: the metrics table for one capture.
+- `compare_runs(baseline, candidate, metric, threshold_pct)`: the comparison above, on
+  captures.
+- `compare_numbers(baseline, candidate, metric, threshold_pct)`: the same comparison on
+  per-run results you already have, such as five average-FPS numbers per side.
+- `list_runs(folder)`: local mode only.
+
+Results are JSON, and comparisons include a one-line `summary`.
+
+**Locally**, `goperf mcp` speaks MCP over stdio and can read files on your machine:
 
 ```
 claude mcp add goperf -- /full/path/to/.venv/Scripts/goperf mcp
 ```
 
-It has three tools: `list_runs(folder)`, `summarize_run(path)` and
-`compare_runs(baseline, candidate, metric, threshold_pct)`. Results are JSON, and
-`compare_runs` includes a one-line `summary`. Pass absolute paths.
+**Hosted**, `src/goperf/web.py` serves it over HTTP so it can be added as a remote
+connector, for example on Vercel (`app.py` is the entry point). Set a long random
+`GOPERF_KEY` environment variable, deploy, and connect to `https://<host>/mcp/<GOPERF_KEY>`.
+Every other path answers 404. A hosted server does not read its own disk, so captures are
+passed as `https://` links; GitHub page links are turned into raw file links.
 
 ## How the comparison works
 

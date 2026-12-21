@@ -1,0 +1,9 @@
+.venv/
+.github/
+tests/
+notes/
+demo/
+captures/
+.pytest_cache/
+.ruff_cache/
+.env*

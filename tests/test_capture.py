@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import numpy as np
 import pytest
 from synth import (
@@ -9,7 +11,7 @@ from synth import (
     write_capture,
 )
 
-from goperf.capture import expand_paths, load_capture
+from goperf.capture import expand_paths, load_capture, parse_capture, raw_github_url
 
 TIMES = np.array([10.0, 11.0, 12.0, 9.0, 10.5])
 
@@ -93,7 +95,20 @@ def test_expand_paths_accepts_folders_and_globs(tmp_path):
     for name in ("run2.csv", "run1.csv", "notes.txt"):
         (tmp_path / name).write_text("x")
     folder = expand_paths([str(tmp_path)])
-    assert [p.name for p in folder] == ["run1.csv", "run2.csv"]
+    assert [Path(p).name for p in folder] == ["run1.csv", "run2.csv"]
     assert expand_paths([str(tmp_path / "run*.csv")]) == folder
+    assert expand_paths(["https://example.com/run.csv"]) == ["https://example.com/run.csv"]
     with pytest.raises(ValueError):
         expand_paths([str(tmp_path / "missing*.csv")])
+
+
+def test_parse_capture_from_text():
+    capture = parse_capture("Application,MsBetweenPresents\nGame.exe,10\nGame.exe,12\n", "pasted")
+    np.testing.assert_allclose(capture.frame_times_ms, [10.0, 12.0])
+    assert capture.path == "pasted"
+
+
+def test_github_page_links_become_raw_links():
+    page = "https://github.com/me/caps/blob/main/a/run1.csv"
+    assert raw_github_url(page) == "https://raw.githubusercontent.com/me/caps/main/a/run1.csv"
+    assert raw_github_url("https://example.com/x.csv") == "https://example.com/x.csv"

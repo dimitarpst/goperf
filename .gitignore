@@ -5,6 +5,7 @@ __pycache__/
 .ruff_cache/
 dist/
 build/
+.vercel/
 
 # local captures and generated demo data
 captures/
@@ -12,3 +13,6 @@ demo/
 
 # personal study notes, not part of the public repo
 notes/
+
+# Vercel project link and pulled environment (holds a deploy token)
+.env*

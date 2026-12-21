@@ -72,7 +72,7 @@ def summarize(capture: Capture) -> RunMetrics:
         # The 1% low would average fewer than 10 frames, so one hitch moves it a lot.
         warnings.append(f"only {times.size} frames; the 1% and 0.1% lows are unreliable")
     return RunMetrics(
-        name=Path(capture.path).stem,
+        name=Path(capture.path.split("?")[0]).stem,  # works for URLs too
         path=str(capture.path),
         application=capture.application,
         column=capture.column,
@@ -88,5 +88,5 @@ def summarize(capture: Capture) -> RunMetrics:
     )
 
 
-def load_run(path: str | Path, displayed: bool = False) -> RunMetrics:
-    return summarize(load_capture(path, displayed))
+def load_run(source: str | Path, displayed: bool = False) -> RunMetrics:
+    return summarize(load_capture(source, displayed))
