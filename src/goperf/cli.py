@@ -81,7 +81,9 @@ def run_compare(args: argparse.Namespace) -> int:
     print(f"\n{result.summary}")
     print(f"Cliff's delta {result.cliffs_delta:+.2f} ({result.effect_size})")
     if result.order:
-        print(f"recording order {result.order}, drift accounts for {result.order_shift_pct:+.1f}%")
+        print(
+            f"recording order {result.order}, drift alone would give {result.order_shift_pct:+.1f}%"
+        )
     for warning in result.warnings:
         print(f"warning: {warning}")
     return 0

@@ -46,7 +46,7 @@ run5           93.2           56.7           21.0           10.6           13.0 
 
 Candidate is slower: avg_fps -6.0% (95% CI -7.3% to -4.3%), p = 0.008, large effect.
 Cliff's delta -1.00 (large)
-recording order AAAAABBBBB, drift accounts for +0.7%
+recording order AAAAABBBBB, drift alone would give +0.7%
 ```
 
 Average FPS dropped clearly, while the 1% lows moved around too much between runs to say

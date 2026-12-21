@@ -256,8 +256,8 @@ def _summary(r: Comparison, alpha: float) -> str:
         return f"No meaningful difference: {change}, below the {r.threshold_pct:g}% threshold."
     if r.verdict == "inconclusive" and r.p_value < alpha:
         return (
-            f"Inconclusive: {change}, but a drift over the session accounts for "
-            f"{r.order_shift_pct:+.1f}% of it; record the sides alternately."
+            f"Inconclusive: {change}, but drift over the session alone "
+            f"would give {r.order_shift_pct:+.1f}%; record the sides alternately."
         )
     if r.verdict == "inconclusive":
         return f"Inconclusive: {change}, but p = {r.p_value:.2f} is not significant."
