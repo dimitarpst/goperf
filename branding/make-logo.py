@@ -79,17 +79,16 @@ def save(name, body, w, h):
     )
 
 
+def path(d, fill, extra=""):
+    return f'  <path fill="{fill}" fill-rule="evenodd"{extra} d="{d}"/>\n'
+
+
 go = letter("g", 0) + gauge_o(width("g"))
 x, perf = width("g") + width("o"), ""
 for ch in "perf":
     perf += letter(ch, x)
     x += width(ch)
-save(
-    "goperf_logo.svg",
-    f'  <path fill="{LIME}" fill-rule="evenodd" d="{go}"/>\n  <path fill="{OFFWHITE}" d="{perf}"/>\n',
-    x,
-    HEIGHT,
-)
+save("goperf_logo.svg", path(go, LIME) + path(perf, OFFWHITE), x, HEIGHT)
 
 
 def mark(size, mark_width, fill):
@@ -97,8 +96,9 @@ def mark(size, mark_width, fill):
     left, right, top = 12, width("g") + O_X + O_R, TOP - 546
     s = mark_width / (right - left)
     tx, ty = (size - (right + left) * s) / 2, (size - (HEIGHT + top) * s) / 2
-    return f'  <path fill="{fill}" fill-rule="evenodd" transform="translate({tx:.2f} {ty:.2f}) scale({s:.5f})" d="{go}"/>\n'
+    return path(go, fill, f' transform="translate({tx:.2f} {ty:.2f}) scale({s:.5f})"')
 
 
+tile = f'  <rect width="800" height="800" rx="176" fill="{LIME}"/>\n'
 save("goperf_logo_sm.svg", mark(800, 730, LIME), 800, 800)
-save("goperf_icon.svg", f'  <rect width="800" height="800" rx="176" fill="{LIME}"/>\n' + mark(800, 576, INK), 800, 800)
+save("goperf_icon.svg", tile + mark(800, 576, INK), 800, 800)
