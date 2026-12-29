@@ -1,4 +1,18 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="branding/goperf_logo_sm.svg">
+    <img src="branding/goperf_icon.svg" width="120" alt="goperf">
+  </picture>
+</p>
+
 # goperf
+
+**Tells you if a game got slower between two drivers or settings.**
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/compare-dark.png">
+  <img src="docs/compare-light.png" alt="Average FPS of 5 runs per side. Baseline median 99.3, candidate median 93.4. Verdict: slower, -6.0%. Simulated captures.">
+</picture>
 
 goperf compares frame-time captures of a PC game from two configurations, for example
 driver A against driver B, and tells you whether B is slower, faster, or not clearly
